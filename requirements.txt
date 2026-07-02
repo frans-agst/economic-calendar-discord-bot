@@ -1,0 +1,6 @@
+# Core runtime dependencies
+requests>=2.31,<3.0
+python-dotenv>=1.0,<2.0
+APScheduler>=3.10,<4.0
+tzdata>=2024.1            # ensures IANA tz database on Windows / slim images
+beautifulsoup4>=4.12,<5.0  # HTML fallback parser (optional but recommended)

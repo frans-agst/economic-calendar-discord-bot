@@ -1,0 +1,43 @@
+[project]
+name = "discord-forexfactory-calendar"
+version = "1.0.0"
+description = "Send ForexFactory economic-calendar alerts to a Discord channel via webhook."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Contributors" }]
+keywords = ["discord", "forexfactory", "economic-calendar", "webhook", "forex"]
+dependencies = [
+    "requests>=2.31,<3.0",
+    "python-dotenv>=1.0,<2.0",
+    "APScheduler>=3.10,<4.0",
+    "tzdata>=2024.1",
+    "beautifulsoup4>=4.12,<5.0",
+]
+
+[project.scripts]
+forexfactory-calendar = "app:main"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+check_untyped_defs = true
+files = ["config.py", "parser.py", "fetcher.py", "formatter.py", "notifier.py", "scheduler.py", "app.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

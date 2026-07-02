@@ -1,0 +1,25 @@
+services:
+  calendar-bot:
+    build: .
+    image: discord-forexfactory-calendar:latest
+    container_name: forexfactory-calendar-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Container clock; the app converts to the configured timezones itself.
+      TZ: UTC
+    volumes:
+      # Persist logs and cache/state across container recreation.
+      - ./logs:/app/logs
+      - ./cache:/app/cache
+    # Sensible resource ceilings for a lightweight poller.
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

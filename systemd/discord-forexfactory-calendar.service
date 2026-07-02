@@ -1,0 +1,42 @@
+[Unit]
+Description=Discord ForexFactory Economic Calendar Bot
+Documentation=https://github.com/your-username/discord-forexfactory-calendar
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+# --- Adjust these to your deployment -------------------------------------
+# The user/group the service runs as (create a dedicated user, e.g. `ffbot`).
+User=ffbot
+Group=ffbot
+# Absolute path to the cloned repository.
+WorkingDirectory=/opt/discord-forexfactory-calendar
+# Use the project's virtualenv interpreter.
+ExecStart=/opt/discord-forexfactory-calendar/.venv/bin/python app.py run
+EnvironmentFile=/opt/discord-forexfactory-calendar/.env
+# -------------------------------------------------------------------------
+
+# Restart policy: recover automatically from crashes.
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+
+# Logging goes to the journal (in addition to the app's rotating log files).
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ff-calendar-bot
+
+# --- Hardening -----------------------------------------------------------
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+# Allow writes only to the app's logs/cache directories.
+ReadWritePaths=/opt/discord-forexfactory-calendar/logs /opt/discord-forexfactory-calendar/cache
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
