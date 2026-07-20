@@ -77,6 +77,14 @@ class Fetcher:
         Raises:
             FetchError: If every source fails and no usable cache exists.
         """
+        if self.config.cache_ttl_seconds > 0:
+            cached = self._read_latest_cache(
+                max_age_seconds=self.config.cache_ttl_seconds
+            )
+            if cached:
+                logger.debug("Using %d events from fresh calendar cache", len(cached))
+                return cached
+
         errors: list[str] = []
         for name, method_name in self._source_specs:
             fetch = getattr(self, method_name)
@@ -209,7 +217,7 @@ class Fetcher:
         except OSError as exc:  # pragma: no cover - disk issues
             logger.warning("Failed to write cache %s: %s", path, exc)
 
-    def _read_latest_cache(self) -> list[Event]:
+    def _read_latest_cache(self, *, max_age_seconds: int | None = None) -> list[Event]:
         """Return events from the most recently written cache file, if any."""
         candidates = sorted(
             self.cache_dir.glob("calendar_*.json"),
@@ -219,10 +227,19 @@ class Fetcher:
         for path in candidates:
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
+                if max_age_seconds is not None:
+                    fetched_at = datetime.fromisoformat(str(data["fetched_at"]))
+                    if fetched_at.tzinfo is None:
+                        fetched_at = fetched_at.replace(tzinfo=UTC)
+                    age = (
+                        datetime.now(UTC) - fetched_at.astimezone(UTC)
+                    ).total_seconds()
+                    if age > max_age_seconds:
+                        continue
                 events = [_event_from_dict(d) for d in data.get("events", [])]
                 if events:
                     return events
-            except (OSError, ValueError, KeyError) as exc:
+            except (OSError, TypeError, ValueError, KeyError) as exc:
                 logger.debug("Ignoring unreadable cache %s: %s", path, exc)
         return []
 

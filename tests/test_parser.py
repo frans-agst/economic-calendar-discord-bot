@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from parser import (
     Event,
     filter_events,
+    parse_forexfactory_html,
     parse_forexfactory_json,
     parse_generic_json,
 )
@@ -114,6 +115,40 @@ def test_parse_generic_json_epoch_millis():
     assert len(events) == 1
     assert events[0].impact == "high"
     assert events[0].when.year >= 2026
+
+
+def test_parse_forexfactory_html_reads_nested_impact_icon():
+    html = """
+    <script>
+      window.FF = { timezone_name: 'Asia/Singapore' };
+    </script>
+    <table>
+      <tr class="calendar__row">
+        <td class="calendar__date">Mon Jul 20</td>
+        <td class="calendar__time">8:30am</td>
+        <td class="calendar__currency">USD</td>
+        <td class="calendar__impact">
+          <span class="icon icon--ff-impact-red"></span>
+        </td>
+        <td class="calendar__event">High Impact Event</td>
+      </tr>
+      <tr class="calendar__row">
+        <td class="calendar__time">9:00am</td>
+        <td class="calendar__currency">USD</td>
+        <td class="calendar__impact">
+          <span class="icon icon--ff-impact-yel"></span>
+        </td>
+        <td class="calendar__event">Low Impact Event</td>
+      </tr>
+    </table>
+    """
+
+    events = parse_forexfactory_html(html, datetime(2026, 7, 20, tzinfo=UTC))
+
+    assert [event.impact for event in events] == ["high", "low"]
+    assert events[0].when == datetime(2026, 7, 20, 0, 30, tzinfo=UTC)
+    filtered = filter_events(events, currencies=["USD"], high_impact_only=True)
+    assert [event.title for event in filtered] == ["High Impact Event"]
 
 
 def test_event_uid_stable_across_time_shift():
