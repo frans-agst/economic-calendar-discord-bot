@@ -26,6 +26,7 @@ _HIGH_IMPACT_TOKENS = {"high", "red", "3", "high impact expected"}
 
 # Impact colour classes seen in ForexFactory HTML (icon--ff-impact-red, etc.).
 _HTML_IMPACT_RE = re.compile(r"impact-(\w+)")
+_HTML_TIMEZONE_RE = re.compile(r"\btimezone_name\s*:\s*['\"]([^'\"]+)['\"]")
 
 
 class ParseError(RuntimeError):
@@ -81,11 +82,19 @@ def _normalize_impact(raw: Any) -> str:
     token = str(raw).strip().lower()
     if token in {"high", "red", "3", "high impact expected"}:
         return "high"
-    if token in {"medium", "orange", "2", "medium impact expected"}:
+    if token in {"medium", "orange", "ora", "2", "medium impact expected"}:
         return "medium"
-    if token in {"low", "yellow", "1", "low impact expected"}:
+    if token in {"low", "yellow", "yel", "1", "low impact expected"}:
         return "low"
-    if token in {"holiday", "grey", "gray", "0", "non-economic"}:
+    if token in {
+        "holiday",
+        "grey",
+        "gray",
+        "gra",
+        "gry",
+        "0",
+        "non-economic",
+    }:
         return "holiday"
     return token or "unknown"
 
@@ -215,6 +224,7 @@ def parse_forexfactory_html(html: str, day: datetime) -> list[Event]:
         logger.warning("Failed to build HTML parser: %s", exc)
         return []
 
+    page_timezone = _extract_html_timezone(html)
     events: list[Event] = []
     current_date = day.date()
     last_time: str | None = None
@@ -231,9 +241,12 @@ def parse_forexfactory_html(html: str, day: datetime) -> list[Event]:
             currency_cell = row.select_one(".calendar__currency, .currency")
             title_cell = row.select_one(".calendar__event, .event")
             time_cell = row.select_one(".calendar__time, .time")
-            impact_cell = row.select_one(
-                ".calendar__impact span, .impact span, .calendar__impact"
-            )
+            # Select the nested icon first. A combined selector that also
+            # includes the outer cell returns the parent in document order,
+            # hiding classes such as ``icon--ff-impact-red`` on the span.
+            impact_cell = row.select_one(".calendar__impact span, .impact span")
+            if impact_cell is None:
+                impact_cell = row.select_one(".calendar__impact, .impact")
             if not currency_cell or not title_cell:
                 continue
 
@@ -262,7 +275,9 @@ def parse_forexfactory_html(html: str, day: datetime) -> list[Event]:
                 elif title_attr:
                     impact = _normalize_impact(title_attr)
 
-            when, all_day = _combine_html_datetime(current_date, last_time)
+            when, all_day = _combine_html_datetime(
+                current_date, last_time, page_timezone
+            )
             if when is None:
                 continue
 
@@ -351,12 +366,11 @@ def _parse_any_datetime(raw: Any) -> tuple[datetime | None, bool]:
 
 
 def _combine_html_datetime(
-    date_obj, time_text: str | None
+    date_obj, time_text: str | None, timezone: ZoneInfo
 ) -> tuple[datetime | None, bool]:
-    """Combine an HTML date with a possibly-fuzzy time string (US/Eastern)."""
+    """Combine an HTML date with a fuzzy time in the page's own timezone."""
     if date_obj is None:
         return None, False
-    eastern = ZoneInfo("America/New_York")
     if not time_text or time_text.strip().lower() in {
         "all day",
         "tentative",
@@ -364,12 +378,12 @@ def _combine_html_datetime(
         "day 1",
         "day 2",
     }:
-        dt = datetime(date_obj.year, date_obj.month, date_obj.day, tzinfo=eastern)
+        dt = datetime(date_obj.year, date_obj.month, date_obj.day, tzinfo=timezone)
         return dt.astimezone(UTC), True
 
     match = re.match(r"(\d{1,2}):(\d{2})\s*(am|pm)?", time_text.strip().lower())
     if not match:
-        dt = datetime(date_obj.year, date_obj.month, date_obj.day, tzinfo=eastern)
+        dt = datetime(date_obj.year, date_obj.month, date_obj.day, tzinfo=timezone)
         return dt.astimezone(UTC), True
     hour = int(match.group(1))
     minute = int(match.group(2))
@@ -379,9 +393,21 @@ def _combine_html_datetime(
     elif meridiem == "am" and hour == 12:
         hour = 0
     dt = datetime(
-        date_obj.year, date_obj.month, date_obj.day, hour, minute, tzinfo=eastern
+        date_obj.year, date_obj.month, date_obj.day, hour, minute, tzinfo=timezone
     )
     return dt.astimezone(UTC), False
+
+
+def _extract_html_timezone(html: str) -> ZoneInfo:
+    """Read the timezone ForexFactory used when rendering calendar times."""
+    match = _HTML_TIMEZONE_RE.search(html)
+    if match:
+        try:
+            return ZoneInfo(match.group(1))
+        except (KeyError, ValueError):
+            logger.debug("Unknown ForexFactory HTML timezone %r", match.group(1))
+    # Older pages did not expose timezone_name and historically rendered ET.
+    return ZoneInfo("America/New_York")
 
 
 def _parse_html_date(text: str, ref: datetime):

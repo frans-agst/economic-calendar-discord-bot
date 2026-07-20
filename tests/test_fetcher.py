@@ -63,9 +63,26 @@ def test_falls_back_to_cache(config, monkeypatch):
     monkeypatch.setattr(fetcher, "_fetch_forexfactory_json", _boom)
     monkeypatch.setattr(fetcher, "_fetch_forexfactory_json_alt", _boom)
     monkeypatch.setattr(fetcher, "_fetch_forexfactory_html", _boom)
+    object.__setattr__(config, "cache_ttl_seconds", 0)
     events = fetcher.get_events()
     assert len(events) == 1
     assert events[0].title == "NFP"
+
+
+def test_fresh_cache_avoids_repeated_live_fetches(config, monkeypatch):
+    fetcher = Fetcher(config)
+    calls = 0
+
+    def _live_events():
+        nonlocal calls
+        calls += 1
+        return _events()
+
+    monkeypatch.setattr(fetcher, "_fetch_forexfactory_json", _live_events)
+
+    assert fetcher.get_events()[0].title == "NFP"
+    assert fetcher.get_events()[0].title == "NFP"
+    assert calls == 1
 
 
 def test_raises_when_all_fail_and_no_cache(config, monkeypatch):
